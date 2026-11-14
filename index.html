@@ -1392,6 +1392,20 @@ function loadOpenCV() {
     });
 }
 
+// ── Whole-photo targets (card #507) ─────────────────────────────────────────
+// A POD or a freight photo opens with the corners on the WHOLE photo, and the
+// edge finder never runs on it. His words, 2026-11-13: "when i pick pod in BOL
+// scanner that the auto selector defaults to the whole screen. I will rarely
+// crop POD pictures". These are photos he keeps whole, and the edge finder cuts
+// them to whatever edge it finds (on a freight photo, a pallet edge), leaving
+// him four corners to drag back out. Freight photos ride with the POD the same
+// way the upload ladder groups them. A BOL, a rate con and a target not yet
+// tapped (an opened PDF) keep edge finding. A default, not a lock: every corner
+// still drags.
+function wholePhotoTarget() {
+    return docTarget.doc_type === 'POD' || docTarget.doc_type === 'FreightPhotos';
+}
+
 // ── Open Crop Editor ────────────────────────────────────────────────────────
 function openCropEditor(dataUrl, keepRotation) {
     const editor = document.getElementById('cropEditor');
@@ -1411,9 +1425,12 @@ function openCropEditor(dataUrl, keepRotation) {
     const img = new Image();
     img.onload = async () => {
         cropState.img = img;
+        const whole = wholePhotoTarget();
 
-        // Default corners — full image with 5% margin
-        const m = 0.05;
+        // Default corners — the whole photo for a POD or freight photo (no
+        // margin, so nothing in the frame is cut off; Accept still sizes the
+        // page down like every scan), else full image with 5% margin
+        const m = whole ? 0 : 0.05;
         cropState.corners = [
             { x: img.width * m,       y: img.height * m },
             { x: img.width * (1 - m), y: img.height * m },
@@ -1423,19 +1440,25 @@ function openCropEditor(dataUrl, keepRotation) {
 
         renderCropCanvas();
 
-        // Try OpenCV edge detection
+        // Try OpenCV edge detection. A whole photo still loads OpenCV — Accept's
+        // straightening and the Scan/B&W cleanup run on it — it just skips the
+        // edge finder, so its corners stay on the whole photo.
         try {
             await loadOpenCV();
-            document.getElementById('cropLoadingText').textContent = 'Detecting edges...';
-            // Small delay for UI update
-            await new Promise(r => setTimeout(r, 50));
-            const detected = detectDocument(img);
-            if (detected) {
-                cropState.corners = detected;
-                renderCropCanvas();
-                document.getElementById('cropStatus').textContent = 'Document detected — adjust if needed';
+            if (whole) {
+                document.getElementById('cropStatus').textContent = 'Whole photo — drag a corner only if you want to crop';
             } else {
-                document.getElementById('cropStatus').textContent = 'No edges found — position corners manually';
+                document.getElementById('cropLoadingText').textContent = 'Detecting edges...';
+                // Small delay for UI update
+                await new Promise(r => setTimeout(r, 50));
+                const detected = detectDocument(img);
+                if (detected) {
+                    cropState.corners = detected;
+                    renderCropCanvas();
+                    document.getElementById('cropStatus').textContent = 'Document detected — adjust if needed';
+                } else {
+                    document.getElementById('cropStatus').textContent = 'No edges found — position corners manually';
+                }
             }
         } catch (e) {
             console.warn('OpenCV not available, manual mode:', e.message);
@@ -1461,9 +1484,9 @@ function openCropEditor(dataUrl, keepRotation) {
 // per 90°, so a 270° turn would be three generations of loss on paperwork whose
 // fine print (PRO numbers, handwritten seal numbers) is the whole point.
 //
-// Re-enters openCropEditor so edge detection runs again — the corner
-// coordinates are defined against the source orientation and are meaningless
-// once the pixels turn.
+// Re-enters openCropEditor so the corners are set again (edge detection, or the
+// whole photo for a POD or freight photo) — the corner coordinates are defined
+// against the source orientation and are meaningless once the pixels turn.
 function cropRotate() {
     if (!cropState.originalUrl) return;
     cropState.rotation = (cropState.rotation + 90) % 360;
