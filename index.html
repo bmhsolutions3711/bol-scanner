@@ -575,21 +575,28 @@ document.addEventListener('DOMContentLoaded', () => {
 // reorder) and is filed by the Almanac spine (spine/glovebox.py) into
 // Operations / Vehicle / Maintenance as '<date> <Kind> - <his words>.pdf' —
 // never over the top of a file, and a resend of the same save never files twice.
-// The spine is NOT the load-paper server. It is reached by its own link, `#gb=`
-// (minted on the Mac: spine/reconnect.py mint zipdocs), carrying the spine's
-// address and a GLOVEBOX-ONLY key that opens those two doors and nothing else.
-// The Almanac bearer never comes to this origin.
+// The spine is NOT the load-paper server. It is reached by its own link,
+// carrying the spine's address and a GLOVEBOX-ONLY key that opens those two
+// doors and nothing else. The Almanac bearer never comes to this origin.
+// The glovebox QR (spine/reconnect.py mint zipdocs) opens THIS app's own
+// address with `#gbc=` — the spine's address and a one-time code — and the
+// page trades the code for the key at the spine's link door, over fetch,
+// without leaving its window (his word 12-05: "the app doesn't open with that
+// QR code": the old QR opened the Mac's address first, and the phone gave
+// that to another app). A `#gb=` link carrying the key itself still works.
 // gbTrimEnds / gbCleanWords / gbName / gbLocalDay / gbParseLink are held to the
 // spine's own rules by spine/tests/test_glovebox.py, under node.
 const GB_KINDS = { maintenance: 'Maintenance', receipt: 'Receipt' };
 const GB_WORDS_MAX = 60;
 const GB_LS = 'zip_gb', GB_IDB = 'gb';
 const GB_SAVE = '/api/hotshot/glovebox/save', GB_SHELF = '/api/hotshot/glovebox';
+const GB_LINK = '/api/hotshot/glovebox/link';   // a #gbc= code in, the key out
 let paper = 'load';        // which paper is on the table: 'load' or 'truck'
 let gbLink = null;         // { api, key } — device-local, like the load-paper link
 let gbLinkError = false;   // a #gb= link the boot refused — said, never swallowed
 let gbLinkedNow = false;   // this open carried a fresh link: show TRUCK PAPER
 let gbLinkDeclined = false; // he said no to a link to a new address: the old one stands
+let gbLinkWhy = '';        // a #gbc= QR that could not become a link — in his words
 let gbKind = '';
 let gbJustFiled = '';
 let gbDayAuto = true;      // the date box holds the day the app filled in, not one he picked
@@ -632,44 +639,100 @@ function gbParseLink(v) {
     if (!/^[A-Za-z0-9]{32,128}$/.test(key)) return null;
     return { api: u.origin, key: key };
 }
+// A #gbc= QR: {"api": "https://<mac>.ts.net:8600", "code": "<16 url-safe>"}.
+// The address by gbParseLink's rule; the code exactly the spine's shape.
+function gbParseCode(v) {
+    let o, u;
+    try { o = JSON.parse(v); } catch (_) { return null; }
+    if (!o || typeof o !== 'object') return null;
+    try { u = new URL(String(o.api || '')); } catch (_) { return null; }
+    const loop = u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+    if (u.protocol !== 'https:' && !loop) return null;
+    const code = String(o.code || '');
+    if (!/^[A-Za-z0-9_-]{16}$/.test(code)) return null;
+    return { api: u.origin, code: code };
+}
+// The code for the key, at the spine's link door. { key } or { why } in words.
+async function gbTrade(c) {
+    let res, d = {};
+    try {
+        res = await fetch(c.api + GB_LINK, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: c.code }), signal: AbortSignal.timeout(20000)
+        });
+        try { d = await res.json(); } catch (_) { d = {}; }
+    } catch (_) {
+        return { why: 'Could not reach the Mac to link the glovebox. Is Tailscale on and the Mac awake? ' +
+                      'If both are, the Mac\'s spine may need a restart. The QR works for 10 minutes.' };
+    }
+    if (res.ok && d && typeof d.key === 'string') return { key: d.key };
+    if (res.status === 404) return { why: 'That glovebox QR is used or expired. Make a fresh one on the Mac.' };
+    return { why: (d && d.error) || ('The Mac answered ' + res.status + ' to the glovebox QR.') };
+}
+// What this phone already had: localStorage, then the IndexedDB survivor.
+async function gbHad() {
+    let had = null;
+    try { had = gbParseLink(localStorage.getItem(GB_LS) || ''); } catch (_) { had = null; }
+    if (!had) {
+        const kept = await Promise.race([cfgGet(GB_IDB), new Promise(r => setTimeout(() => r(null), 1500))]);
+        had = kept ? gbParseLink(JSON.stringify(kept)) : null;
+    }
+    return had;
+}
+// A link is a promise about where his truck paper goes. One that points
+// somewhere this phone has not sent it before is asked about, by name — a
+// link from anyone but his own Mac never takes over quietly. A new key for
+// the same address (a fresh QR) is not asked.
+function gbAccepts(api, had) {
+    return (had && had.api === api) ||
+        confirm('Send TRUCK PAPER to ' + new URL(api).host + '?\n\n' +
+                'Tap OK only if you just scanned the glovebox QR from your own Mac.');
+}
+function gbKeep(link) {
+    gbLink = link; gbLinkedNow = true;
+    try { localStorage.setItem(GB_LS, JSON.stringify(link)); } catch (_) {}
+    cfgPut(GB_IDB, link);
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
+}
 // Boot: the hash wins, then localStorage, then the IndexedDB survivor — the
 // load-paper link's own order. Storage only here: the card is drawn by
 // gbBoot() at the end of the script, after everything it touches exists.
 const GB_READY = (async () => {
-    let m = null, v = '';
-    try { m = location.hash.match(/^#gb=(.+)$/); if (m) v = decodeURIComponent(m[1]); }
-    catch (_) { v = ''; }
+    let m = null, v = '', isCode = false;
+    try {
+        m = location.hash.match(/^#gb(c?)=(.+)$/);
+        if (m) { isCode = m[1] === 'c'; v = decodeURIComponent(m[2]); }
+    } catch (_) { v = ''; }
     if (m) {
         try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
-        if (v === 'off') {
+        if (!isCode && v === 'off') {
             try { localStorage.removeItem(GB_LS); } catch (_) {}
             await cfgPut(GB_IDB, null);
             return;
         }
-        const link = gbParseLink(v);
-        // A link is a promise about where his truck paper goes. One that
-        // points somewhere this phone has not sent it before is asked about,
-        // by name — a link from anyone but his own Mac never takes over
-        // quietly. A new key for the same address (a fresh QR) is not asked.
-        let had = null;
-        try { had = gbParseLink(localStorage.getItem(GB_LS) || ''); } catch (_) { had = null; }
-        if (!had) {
-            const kept = await Promise.race([cfgGet(GB_IDB), new Promise(r => setTimeout(() => r(null), 1500))]);
-            had = kept ? gbParseLink(JSON.stringify(kept)) : null;
-        }
-        if (link && !(had && had.api === link.api) &&
-            !confirm('Send TRUCK PAPER to ' + new URL(link.api).host + '?\n\n' +
-                     'Tap OK only if you just scanned the glovebox QR from your own Mac.')) {
-            gbLinkDeclined = true;
-            gbLink = had;
-            return;
-        }
-        if (link) {
-            gbLink = link; gbLinkedNow = true;
-            try { localStorage.setItem(GB_LS, JSON.stringify(link)); } catch (_) {}
-            cfgPut(GB_IDB, link);
-            try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
-            return;
+        if (isCode) {
+            // His own QR opened this app: asked by the Mac's name first (a
+            // decline spends nothing), then the code is traded for the key.
+            const c = gbParseCode(v);
+            if (c) {
+                const had = await gbHad();
+                if (!gbAccepts(c.api, had)) { gbLinkDeclined = true; gbLink = had; return; }
+                try { showToast('Linking the glovebox…', 'success'); } catch (_) {}
+                const t = await gbTrade(c);
+                const link = t.key ? gbParseLink(JSON.stringify({ api: c.api, key: t.key })) : null;
+                if (link) { gbKeep(link); return; }
+                gbLinkWhy = t.why || 'The Mac handed back a glovebox key this app does not accept.';
+                gbLink = had;
+                return;
+            }
+        } else {
+            const link = gbParseLink(v);
+            if (link) {
+                const had = await gbHad();
+                if (!gbAccepts(link.api, had)) { gbLinkDeclined = true; gbLink = had; return; }
+                gbKeep(link);
+                return;
+            }
         }
         gbLinkError = true;
     }
@@ -681,7 +744,7 @@ const GB_READY = (async () => {
     }
 })();
 window.addEventListener('hashchange', () => {
-    if (/^#gb=/.test(location.hash)) location.reload();
+    if (/^#gbc?=/.test(location.hash)) location.reload();
 });
 
 // Which paper is on the table. The pages stay: a scan started on the wrong
@@ -737,9 +800,9 @@ function renderGbCard(fetchShelf) {
     renderGbName();
     const note = document.getElementById('gbNote');
     if (!gbLink) {
-        note.textContent = gbLinkError
+        note.textContent = gbLinkWhy || (gbLinkError
             ? 'That glovebox link is not one this app accepts. Get a fresh glovebox QR from the Mac.'
-            : 'Not linked to the glovebox on this phone yet. Scan the glovebox QR from the Mac once, and open it in Chrome.';
+            : 'Not linked to the glovebox on this phone yet. Scan the glovebox QR from the Mac once — it opens this app.');
         note.style.display = 'block';
         document.getElementById('gbShelf').innerHTML = '';
         return;
@@ -3133,9 +3196,11 @@ fetchLoadInfo();
 GB_READY.then(() => {
     document.getElementById('gbDay').value = gbLocalDay();
     gbDayAuto = true;
-    if (gbLinkedNow || gbLinkError || gbLinkDeclined) {
+    if (gbLinkedNow || gbLinkError || gbLinkDeclined || gbLinkWhy) {
         setPaper('truck');
         if (gbLinkedNow) showToast('Glovebox linked — TRUCK PAPER files to Vehicle / Maintenance', 'success');
+        else if (gbLinkWhy) showToast(gbLinkWhy + (gbLink ? ' The glovebox link this phone had still stands.' : ''),
+                                      'error');
         else if (gbLinkDeclined) showToast('Glovebox link not changed' + (gbLink ? ' — the one this phone had stands' : ''), 'error');
         else if (gbLink) showToast('That glovebox link was refused — the one this phone had stands', 'error');
     }
