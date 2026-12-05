@@ -80,6 +80,29 @@ body {
 .page-thumb.stamped { border-color: var(--gold); }
 .empty-state { text-align: center; padding: 24px; color: var(--text-dim); font-size: 13px; border: 2px dashed var(--border); border-radius: 10px; }
 
+/* ── TRUCK PAPER — the glovebox (Almanac card #577) ───── */
+.paper-switch { display: flex; margin-bottom: 14px; border: 1px solid var(--gold); border-radius: 10px; overflow: hidden; }
+.paper-switch .paper-btn { flex: 1 1 0; min-height: 48px; padding: 12px 8px; background: transparent; border: none; color: var(--gold); font-size: 14px; font-weight: 700; letter-spacing: .06em; cursor: pointer; }
+.paper-switch .paper-btn + .paper-btn { border-left: 1px solid var(--gold); }
+.paper-switch .paper-btn.active { background: var(--gold); color: #1a1a2e; }
+.gb-card { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+.gb-card .gb-title { font-size: 18px; font-weight: 700; color: var(--gold); letter-spacing: .04em; }
+.gb-card .gb-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+.gb-card .doc-targets .doc-btn { font-size: 14px; padding: 13px 8px; }
+.gb-card .doc-targets.need .doc-btn { border-color: var(--red); color: var(--red); }
+.gb-card .gb-field { display: block; font-size: 12px; color: var(--text-dim); margin-top: 12px; }
+.gb-card .gb-field input { display: block; width: 100%; margin-top: 4px; padding: 11px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-size: 16px; color-scheme: dark; }
+.gb-card .gb-name { margin-top: 12px; font-size: 13px; line-height: 1.4; color: var(--text-dim); word-break: break-word; }
+.gb-card .gb-name b { color: var(--gold); }
+.gb-card .gb-note { margin-top: 12px; font-size: 13px; line-height: 1.4; color: var(--red); }
+.gb-card .gb-shelf-head { margin-top: 16px; font-size: 11px; font-weight: 700; color: var(--text-dim); letter-spacing: .08em; }
+.gb-card .gb-shelf { list-style: none; margin-top: 6px; }
+.gb-card .gb-shelf li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12px; }
+.gb-card .gb-shelf li .t { color: var(--text); word-break: break-word; }
+.gb-card .gb-shelf li .s { color: var(--text-dim); white-space: nowrap; }
+.gb-card .gb-shelf li.new .t { color: var(--gold); font-weight: 700; }
+.gb-card .gb-shelf li.quiet { color: var(--text-dim); }
+
 /* ── Actions ─────────────────────────────────────────── */
 .actions { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-radius: 10px; border: none; font-size: 16px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -231,6 +254,13 @@ body {
     <div class="sub">BMH Solutions</div>
 </div>
 
+<!-- TRUCK PAPER (Almanac card #577, his ruling 12-05: "needs to go in zip
+     docs...not on the desk"): the same scan, filed to Vehicle / Maintenance. -->
+<div class="paper-switch" role="group" aria-label="Which paper is this?">
+    <button type="button" class="paper-btn active" id="paperLoad" aria-pressed="true" onclick="setPaper('load')">LOAD PAPER</button>
+    <button type="button" class="paper-btn" id="paperTruck" aria-pressed="false" onclick="setPaper('truck')">&#129520; TRUCK PAPER</button>
+</div>
+
 <div class="install-banner" id="installBanner">
     <p>Install this app to your home screen for quick access</p>
     <button class="install-btn" onclick="installApp()">Install App</button>
@@ -258,6 +288,26 @@ body {
                placeholder="Other load # (not listed)" aria-label="File to a load number not in the list">
         <button class="load-manual-btn" type="button" onclick="useManualLoad()">Use</button>
     </div>
+</div>
+
+<!-- THE GLOVEBOX (card #577): a truck repair bill or a receipt, scanned with the
+     same buttons below, filed by the Almanac spine into Operations / Vehicle /
+     Maintenance as '<date> <Kind> - <your words>.pdf'. -->
+<div class="gb-card" id="gbCard">
+    <div class="gb-title">&#129520; THE GLOVEBOX</div>
+    <div class="gb-sub">Truck repair bills and receipts &rarr; Operations / Vehicle / Maintenance</div>
+    <div class="doc-targets gb-kinds" id="gbKinds" role="group" aria-label="What is it?">
+        <button type="button" class="doc-btn" data-kind="maintenance" onclick="setGbKind('maintenance')">MAINTENANCE</button>
+        <button type="button" class="doc-btn" data-kind="receipt" onclick="setGbKind('receipt')">RECEIPT</button>
+    </div>
+    <label class="gb-field">Date on the paper
+        <input type="date" id="gbDay" onchange="gbDayPicked()"></label>
+    <label class="gb-field">What it is (optional)
+        <input type="text" id="gbWords" maxlength="120" autocomplete="off" placeholder="e.g. Oil change Valvoline" oninput="renderGbName()"></label>
+    <div class="gb-name" id="gbName"></div>
+    <div class="gb-note" id="gbNote" style="display:none"></div>
+    <div class="gb-shelf-head">IN THE GLOVEBOX</div>
+    <ul class="gb-shelf" id="gbShelf"></ul>
 </div>
 
 <div class="pages-section">
@@ -516,8 +566,230 @@ document.addEventListener('DOMContentLoaded', () => {
     if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); linkBackend(); } });
 });
 
+// ── TRUCK PAPER — the glovebox (Almanac card #577) ──────────────────────────
+// His ruling 2026-12-05: "needs to go in zip docs...not on the desk". A truck
+// repair bill or a receipt goes through the SAME scan as a load's paper
+// (camera, camera roll, Open PDF, corners, Color / Scan / B&W, stamps,
+// reorder) and is filed by the Almanac spine (spine/glovebox.py) into
+// Operations / Vehicle / Maintenance as '<date> <Kind> - <his words>.pdf' —
+// never over the top of a file, and a resend of the same save never files twice.
+// The spine is NOT the load-paper server. It is reached by its own link, `#gb=`
+// (minted on the Mac: spine/reconnect.py mint zipdocs), carrying the spine's
+// address and a GLOVEBOX-ONLY key that opens those two doors and nothing else.
+// The Almanac bearer never comes to this origin.
+// gbTrimEnds / gbCleanWords / gbName / gbLocalDay / gbParseLink are held to the
+// spine's own rules by spine/tests/test_glovebox.py, under node.
+const GB_KINDS = { maintenance: 'Maintenance', receipt: 'Receipt' };
+const GB_WORDS_MAX = 60;
+const GB_LS = 'zip_gb', GB_IDB = 'gb';
+const GB_SAVE = '/api/hotshot/glovebox/save', GB_SHELF = '/api/hotshot/glovebox';
+let paper = 'load';        // which paper is on the table: 'load' or 'truck'
+let gbLink = null;         // { api, key } — device-local, like the load-paper link
+let gbLinkError = false;   // a #gb= link the boot refused — said, never swallowed
+let gbLinkedNow = false;   // this open carried a fresh link: show TRUCK PAPER
+let gbLinkDeclined = false; // he said no to a link to a new address: the old one stands
+let gbKind = '';
+let gbJustFiled = '';
+let gbDayAuto = true;      // the date box holds the day the app filled in, not one he picked
+
+function gbTrimEnds(s) {
+    return s.replace(/^[ .\-_]+/u, '').replace(/[ .\-_]+$/u, '');
+}
+function gbCleanWords(words) {
+    let s = String(words == null ? '' : words).replace(/[^\p{L}\p{N}_\s\-.,&'()#]/gu, ' ');
+    s = gbTrimEnds(s.replace(/\s+/gu, ' '));
+    const cps = Array.from(s);
+    if (cps.length > GB_WORDS_MAX) {
+        const cut = cps.slice(0, GB_WORDS_MAX);
+        const sp = cut.lastIndexOf(' ');
+        s = gbTrimEnds((sp >= GB_WORDS_MAX / 2 ? cut.slice(0, sp) : cut).join(''));
+    }
+    return s;
+}
+function gbName(kind, day, words) {
+    const w = gbCleanWords(words);
+    return day + ' ' + GB_KINDS[kind] + (w ? ' - ' + w : '') + '.pdf';
+}
+// The phone's own day, never UTC's: at 8 PM Eastern UTC is already tomorrow.
+function gbLocalDay(d) {
+    d = d || new Date();
+    const p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+// A #gb= link: {"api": "https://<mac>.ts.net:8600", "key": "<letters+digits>"}.
+// The address must be https (or this Mac's loopback, for the preview) and the
+// key letters and digits only — anything else is refused whole.
+function gbParseLink(v) {
+    let o, u;
+    try { o = JSON.parse(v); } catch (_) { return null; }
+    if (!o || typeof o !== 'object') return null;
+    try { u = new URL(String(o.api || '')); } catch (_) { return null; }
+    const loop = u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+    if (u.protocol !== 'https:' && !loop) return null;
+    const key = String(o.key || '');
+    if (!/^[A-Za-z0-9]{32,128}$/.test(key)) return null;
+    return { api: u.origin, key: key };
+}
+// Boot: the hash wins, then localStorage, then the IndexedDB survivor — the
+// load-paper link's own order. Storage only here: the card is drawn by
+// gbBoot() at the end of the script, after everything it touches exists.
+const GB_READY = (async () => {
+    let m = null, v = '';
+    try { m = location.hash.match(/^#gb=(.+)$/); if (m) v = decodeURIComponent(m[1]); }
+    catch (_) { v = ''; }
+    if (m) {
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+        if (v === 'off') {
+            try { localStorage.removeItem(GB_LS); } catch (_) {}
+            await cfgPut(GB_IDB, null);
+            return;
+        }
+        const link = gbParseLink(v);
+        // A link is a promise about where his truck paper goes. One that
+        // points somewhere this phone has not sent it before is asked about,
+        // by name — a link from anyone but his own Mac never takes over
+        // quietly. A new key for the same address (a fresh QR) is not asked.
+        let had = null;
+        try { had = gbParseLink(localStorage.getItem(GB_LS) || ''); } catch (_) { had = null; }
+        if (!had) {
+            const kept = await Promise.race([cfgGet(GB_IDB), new Promise(r => setTimeout(() => r(null), 1500))]);
+            had = kept ? gbParseLink(JSON.stringify(kept)) : null;
+        }
+        if (link && !(had && had.api === link.api) &&
+            !confirm('Send TRUCK PAPER to ' + new URL(link.api).host + '?\n\n' +
+                     'Tap OK only if you just scanned the glovebox QR from your own Mac.')) {
+            gbLinkDeclined = true;
+            gbLink = had;
+            return;
+        }
+        if (link) {
+            gbLink = link; gbLinkedNow = true;
+            try { localStorage.setItem(GB_LS, JSON.stringify(link)); } catch (_) {}
+            cfgPut(GB_IDB, link);
+            try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
+            return;
+        }
+        gbLinkError = true;
+    }
+    try { gbLink = gbParseLink(localStorage.getItem(GB_LS) || ''); } catch (_) { gbLink = null; }
+    if (!gbLink) {
+        const saved = await Promise.race([cfgGet(GB_IDB), new Promise(r => setTimeout(() => r(null), 1500))]);
+        const link = saved ? gbParseLink(JSON.stringify(saved)) : null;
+        if (link) { gbLink = link; try { localStorage.setItem(GB_LS, JSON.stringify(link)); } catch (_) {} }
+    }
+})();
+window.addEventListener('hashchange', () => {
+    if (/^#gb=/.test(location.hash)) location.reload();
+});
+
+// Which paper is on the table. The pages stay: a scan started on the wrong
+// side moves with the tap. The card and the Save button follow.
+function setPaper(p) {
+    if ((p !== 'load' && p !== 'truck') || p === paper) return;
+    if (busySending()) return;
+    paper = p;
+    document.getElementById('paperLoad').classList.toggle('active', p === 'load');
+    document.getElementById('paperTruck').classList.toggle('active', p === 'truck');
+    document.getElementById('paperLoad').setAttribute('aria-pressed', String(p === 'load'));
+    document.getElementById('paperTruck').setAttribute('aria-pressed', String(p === 'truck'));
+    document.getElementById('loadCard').style.display = p === 'truck' ? 'none' : '';
+    document.getElementById('gbCard').style.display = p === 'truck' ? 'block' : 'none';
+    if (p === 'truck') renderGbCard(true);
+    // Back on a load with pages from an opened PDF, the target is asked again:
+    // a PDF never arrives at a load defaulted to BOL (card #382's rule). A
+    // camera scan keeps the target he already tapped. A PDF opened on the
+    // truck side never had its name read for a load: it is read now, as if it
+    // had been opened here — a rate con opened on the wrong side still goes
+    // to its own load, not the one showing.
+    else if (openedPdfName && pages.length) {
+        if (pdfUnaimed && pdfUnaimed === openedPdfName) { pdfUnaimed = ''; aimAtPdf(openedPdfName, pages.length); }
+        else renderDocTargets();
+    }
+    syncSaveBtn();
+}
+function setGbKind(k) {
+    gbKind = GB_KINDS[k] ? k : '';
+    const box = document.getElementById('gbKinds');
+    box.classList.remove('need');
+    Array.from(box.children).forEach(b => b.classList.toggle('active', b.dataset.kind === gbKind));
+    renderGbName();
+    syncSaveBtn();
+}
+function renderGbName() {
+    const el = document.getElementById('gbName');
+    const day = document.getElementById('gbDay').value;
+    if (!gbKind) { el.innerHTML = 'Tap <b>MAINTENANCE</b> or <b>RECEIPT</b>, then scan it below'; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { el.textContent = 'Set the date on the paper'; return; }
+    el.innerHTML = 'Files as <b>' + esc(gbName(gbKind, day, document.getElementById('gbWords').value)) + '</b>';
+}
+function gbDayPicked() {
+    gbDayAuto = false;
+    renderGbName();
+}
+function renderGbCard(fetchShelf) {
+    const day = document.getElementById('gbDay');
+    // An app left open overnight must not file today's receipt under
+    // yesterday: a day the app filled in is refilled every time the card shows.
+    if (!day.value || gbDayAuto) { day.value = gbLocalDay(); gbDayAuto = true; }
+    day.max = gbLocalDay(new Date(Date.now() + 86400000));   // the spine takes tomorrow at most
+    renderGbName();
+    const note = document.getElementById('gbNote');
+    if (!gbLink) {
+        note.textContent = gbLinkError
+            ? 'That glovebox link is not one this app accepts. Get a fresh glovebox QR from the Mac.'
+            : 'Not linked to the glovebox on this phone yet. Scan the glovebox QR from the Mac once, and open it in Chrome.';
+        note.style.display = 'block';
+        document.getElementById('gbShelf').innerHTML = '';
+        return;
+    }
+    note.style.display = 'none';
+    if (fetchShelf) loadGbShelf();
+}
+// What a refusal means, in his words. A 404 is the spine itself (glovebox.py
+// never answers one): a door it has not loaded yet — it needs a restart.
+function gbRefusal(status, d) {
+    if (status === 401) return 'The Mac refused this phone\'s glovebox key. Scan a fresh glovebox QR from the Mac.';
+    if (status === 404) return 'The Mac\'s spine does not have the glovebox door yet. It needs a restart on the Mac.';
+    return (d && d.error) || ('The Mac answered ' + status);
+}
+const GB_UNREACHABLE = 'Could not reach the glovebox on the Mac. Is Tailscale on and the Mac awake? ' +
+                       'If both are, the Mac\'s spine may need a restart.';
+async function loadGbShelf() {
+    const ul = document.getElementById('gbShelf');
+    if (!gbLink) return;
+    try {
+        const res = await fetch(gbLink.api + GB_SHELF, {
+            headers: { Authorization: 'Bearer ' + gbLink.key },
+            signal: AbortSignal.timeout(10000)
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(gbRefusal(res.status, d));
+        const rows = d.recent || [];
+        ul.innerHTML = rows.length ? rows.slice(0, 5).map(x => {
+            const when = x.at ? new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+            return '<li class="' + (x.name === gbJustFiled ? 'new' : '') + '"><span class="t">' + esc(x.name) +
+                   '</span><span class="s">' + esc(when) + '</span></li>';
+        }).join('') : '<li class="quiet">Nothing filed yet</li>';
+    } catch (e) {
+        const why = e && (e.name === 'TimeoutError' || e.name === 'TypeError') ? GB_UNREACHABLE
+                  : ((e && e.message) || 'Could not read the glovebox');
+        ul.innerHTML = '<li class="quiet">' + esc(why) + '</li>';
+    }
+}
+// After a filing the card starts clean (kind, words, the date) and the shelf
+// shows the paper landed, the new one in gold.
+function gbFiled(data) {
+    gbJustFiled = (data && data.saved) || '';
+    document.getElementById('gbWords').value = '';
+    document.getElementById('gbDay').value = gbLocalDay();
+    gbDayAuto = true;
+    setGbKind('');
+    renderGbCard(true);
+}
+
 let pages = [];
 let openedPdfName = '';   // the PDF the current pages came from (card #382) — never defaults to a target
+let pdfUnaimed = '';      // a PDF opened on TRUCK PAPER: its name never picked a load (card #577)
 let pdfOpening = false;   // a PDF is rendering into the page list
 let aimPrev = null;       // the load in hand before a PDF re-aimed it — put back when its pages are done
 let loadInfo = null;
@@ -546,7 +818,12 @@ const PENDING_MAX = 5;            // a dead lane can't fill the phone; the oldes
 const KEY_TTL_MS = 7 * 86400 * 1000;
 let saveKey = '';
 let scanRev = 0;          // bumps on every page change, so a send can tell the pages moved under it
-let assembled = null;     // { key, rev, load_number, folder_path, doc_type, drop, pdf, pages, rung, ts }
+let assembled = null;
+// The PDF is being made for a tapped Save: between that tap and the send there
+// are awaits (the size ladder, the local copy), and inFlight is not yet set.
+// Nothing that would move the save — the paper side, the pages, a second tap —
+// is honoured in that window (review, card #577).
+let preparing = false;     // { key, rev, load_number, folder_path, doc_type, drop, pdf, pages, rung, ts }
 let pendingRecs = [];     // unsent saves, oldest first; memory mirror of the IndexedDB records
 let inFlight = false;
 
@@ -562,13 +839,23 @@ function mintSaveKey() {
 // failed save resends the FIRST folder under the same key: filed into the wrong
 // customer, with the toast reporting success.
 function sameTarget(a, b) {
+    // A truck paper save is the same save only on the same kind, day and words
+    // (card #577); it is never the same save as a load's.
+    if ((a.dest || 'load') !== (b.dest || 'load')) return false;
+    if (a.dest === 'glovebox') return a.kind === b.kind && a.day === b.day && (a.words || '') === (b.words || '');
     return a.load_number === b.load_number && a.doc_type === b.doc_type &&
            (a.folder_path || '') === (b.folder_path || '') &&
            (a.drop == null ? null : a.drop) === (b.drop == null ? null : b.drop);
 }
 function targetLabel(rec) {
+    if (rec.dest === 'glovebox') return (GB_KINDS[rec.kind] || 'Truck paper') + ' · ' + rec.day;
     const nice = rec.doc_type === 'FreightPhotos' ? 'Freight Photos' : (rec.doc_type || 'BOL');
     return rec.drop ? nice + ' Drop ' + rec.drop : nice;
+}
+// Where an unsent save was going, in words: a load, or the glovebox.
+function pendingWhere(rec) {
+    return rec.dest === 'glovebox' ? 'the glovebox · ' + targetLabel(rec)
+                                   : 'load ' + rec.load_number + ' · ' + targetLabel(rec);
 }
 function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -584,9 +871,15 @@ function busySending() {
         showToast('Still opening the PDF — one moment', 'error');
         return true;
     }
-    if (!inFlight) return false;
-    showToast('A save is in flight — wait for the answer', 'error');
-    return true;
+    if (inFlight) {
+        showToast('A save is in flight — wait for the answer', 'error');
+        return true;
+    }
+    if (preparing) {
+        showToast('Still making the PDF — one moment', 'error');
+        return true;
+    }
+    return false;
 }
 // The record goes to IndexedDB BEFORE the send, under its OWN key, raced
 // against a short timer — a wedged IndexedDB must never hold the save hostage.
@@ -600,8 +893,8 @@ async function persistPending(rec) {
     while (pendingRecs.length > PENDING_MAX) {
         const old = pendingRecs.shift();
         cfgPut(PENDING_PREFIX + old.key, null);
-        showToast('Dropped the oldest unsent save (load ' + old.load_number + ' · ' +
-                  targetLabel(old) + ') — ' + PENDING_MAX + ' unsent saves is the limit', 'error');
+        showToast('Dropped the oldest unsent save (' + pendingWhere(old) + ') — ' +
+                  PENDING_MAX + ' unsent saves is the limit', 'error');
     }
     const ok = await Promise.race([cfgPut(PENDING_PREFIX + rec.key, rec),
                                    new Promise(r => setTimeout(() => r(false), 1500))]);
@@ -626,8 +919,19 @@ async function sendSave(rec, btn) {
     if (btn) { btn.disabled = true; btn.classList.add('sending'); show(); }
     const tick = setInterval(show, 1000);
     inFlight = true;
+    const gb = rec.dest === 'glovebox';   // card #577: truck paper goes to the glovebox
     try {
-        const res = await fetch(API + '/api/bol-upload', {
+        if (gb && !gbLink) throw new Error('The glovebox is not linked on this phone. Scan the glovebox QR from the Mac.');
+        const res = gb
+            ? await fetch(gbLink.api + GB_SAVE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Idempotency-Key': rec.key,
+                           Authorization: 'Bearer ' + gbLink.key },
+                body: JSON.stringify({ kind: rec.kind, day: rec.day, words: rec.words || '',
+                                       key: rec.key, data: rec.pdf }),
+                signal: AbortSignal.timeout(SEND_TIMEOUT_MS)
+            })
+            : await fetch(API + '/api/bol-upload', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Idempotency-Key': rec.key },
             body: JSON.stringify({ pdf: rec.pdf, load_number: rec.load_number,
@@ -641,6 +945,11 @@ async function sendSave(rec, btn) {
             throw new Error('Server rejected the upload as too large (413) — ' +
                             'report this, the size ladder should have prevented it');
         }
+        if (gb) {
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(gbRefusal(res.status, d));
+            return d;
+        }
         const data = await res.json();
         if (data.error) throw new Error(data.error);
         return data;
@@ -649,6 +958,9 @@ async function sendSave(rec, btn) {
             throw new Error('No answer after ' + secs() + 's — the save is kept; ' +
                             'send it again and the server will not file it twice');
         }
+        // A dropped line, or the Mac's old spine refusing this origin, reads as a
+        // bare TypeError: say what it means, and that the save is kept.
+        if (gb && e && e.name === 'TypeError') throw new Error(GB_UNREACHABLE + ' The save is kept.');
         throw e;
     } finally {
         clearInterval(tick);
@@ -656,9 +968,14 @@ async function sendSave(rec, btn) {
         if (btn) btn.classList.remove('sending');
     }
 }
-function savedToast(data, rung) {
+function savedToast(data, rung, dest) {
     // Never quietly ship a lower-resolution scan — say it landed reduced.
     const shrunk = rung && rung.px ? ' (reduced to ' + rung.px + 'px to fit)' : '';
+    if (dest === 'glovebox') {
+        showToast(data.again ? 'Already in the glovebox as ' + data.saved + ' — no second copy made'
+                             : 'Filed: ' + data.saved + ' → Vehicle / Maintenance' + shrunk, 'success');
+        return;
+    }
     showToast(data.replayed
         ? 'Already saved earlier as ' + data.filename + ' — no second copy made'
         : (data.versioned ? 'Saved new version (kept the old): ' : 'Saved: ') + data.filename + shrunk,
@@ -688,11 +1005,12 @@ function renderPendingSave() {
             : { hour: 'numeric', minute: '2-digit' });
         // Past the runner's key window the dedup promise is simply not true any
         // more — say the truth instead of repeating the promise.
-        const promise = age > KEY_TTL_MS
+        // The glovebox remembers its saves by its own log, not the runner's 7 days.
+        const promise = age > KEY_TTL_MS && rec.dest !== 'glovebox'
             ? 'Older than 7 days — the server no longer remembers this save. Check the load folder first: a resend now CAN file a second copy.'
             : 'The server may already have it — resending cannot file it twice.';
-        return '<div class="pending-text">Unsent save from ' + esc(when) + ' — load ' + esc(rec.load_number) +
-            ' · ' + esc(targetLabel(rec)) + ' · ' + esc(rec.pages) + ' page' +
+        return '<div class="pending-text">Unsent save from ' + esc(when) + ' — ' + esc(pendingWhere(rec)) +
+            ' · ' + esc(rec.pages) + ' page' +
             (rec.pages === 1 ? '' : 's') + '. ' + esc(promise) + '</div>' +
             '<div class="pending-actions">' +
             '<button type="button" class="btn btn-save" id="resendBtn' + i +
@@ -708,13 +1026,18 @@ function pendingAt(i) {
 async function resendPending(i) {
     const rec = pendingAt(i);
     if (!rec || inFlight) return;
-    if (!API) { showToast('Link your scanner server first — the LINK box at the top.', 'error'); return; }
+    if (rec.dest === 'glovebox' ? !gbLink : !API) {
+        showToast(rec.dest === 'glovebox' ? 'Link the glovebox first — scan the glovebox QR from the Mac.'
+                                          : 'Link your scanner server first — the LINK box at the top.', 'error');
+        return;
+    }
     const btn = document.getElementById('resendBtn' + i);
     try {
         const data = await sendSave(rec, btn);
         await clearPending(rec.key);
         if (assembled && assembled.key === rec.key) assembled = null;
-        savedToast(data, rec.rung);
+        savedToast(data, rec.rung, rec.dest);
+        if (rec.dest === 'glovebox') { gbJustFiled = data.saved || ''; loadGbShelf(); }
     } catch (e) {
         showToast('Resend failed: ' + (e.message || 'Unknown'), 'error');
     } finally {
@@ -724,8 +1047,8 @@ async function resendPending(i) {
 function discardPending(i) {
     const rec = pendingAt(i);
     if (!rec || inFlight) return;
-    if (!confirm('Discard the unsent save for load ' + rec.load_number + ' (' + targetLabel(rec) +
-                 ')? If it never reached the server, that scan is gone.')) return;
+    if (!confirm('Discard the unsent save for ' + pendingWhere(rec) +
+                 '? If it never reached the server, that scan is gone.')) return;
     clearPending(rec.key);
     renderPendingSave();
 }
@@ -870,12 +1193,12 @@ function setDocTarget(i) {
     docTarget = t;
     Array.from(box.children).forEach((b, n) => b.classList.toggle('active', n === i));
     syncSaveBtn();
-    document.getElementById('saveBtn').disabled = inFlight || pages.length === 0;
 }
 
 // The Save button says what it will actually file, so a POD can't be saved
 // believing it's the BOL.
 function saveBtnLabel() {
+    if (paper === 'truck') return gbKind ? '🧰 File ' + GB_KINDS[gbKind] : '\u2191 Tap MAINTENANCE or RECEIPT';
     if (!docTarget.doc_type) return '\u2191 Tap what this is';
     const nice = docTarget.doc_type === 'FreightPhotos' ? 'Freight Photos'
                : docTarget.doc_type === 'RateConfirmation' ? 'Rate Con'
@@ -887,7 +1210,11 @@ function syncSaveBtn() {
     const b = document.getElementById('saveBtn');
     if (!b) return;
     if (!b.classList.contains('sending')) b.textContent = saveBtnLabel();   // the seconds counter owns it mid-send
-    b.disabled = inFlight || pages.length === 0 || !docTarget.doc_type;
+    b.disabled = !saveReady();
+}
+// One answer to 'can Save be tapped', for every place that sets the button.
+function saveReady() {
+    return !inFlight && !preparing && pages.length > 0 && (paper === 'truck' ? !!gbKind : !!docTarget.doc_type);
 }
 
 // File into a load that ISN'T in the picker (e.g. just delivered, not yet
@@ -1007,7 +1334,13 @@ async function handlePdfSelect(event) {
     if (!added.length) { showToast('That PDF has no pages', 'error'); return; }
     pages = pages.concat(added);
     openedPdfName = f.name;
+    pdfUnaimed = paper === 'truck' ? f.name : '';
     renderPages();
+    if (paper === 'truck') {   // card #577: truck paper belongs to no load
+        showToast(added.length + (added.length === 1 ? ' page' : ' pages') +
+                  ' in — tap MAINTENANCE or RECEIPT, then File', 'success');
+        return;
+    }
     aimAtPdf(f.name, added.length);
 }
 
@@ -2535,14 +2868,14 @@ function renderPages() {
     // Card #161: every page change lands here — bump the revision so a send
     // knows, mint the key with the first page, drop it with the last.
     scanRev++;
-    if (!pages.length) { saveKey = ''; openedPdfName = ''; restoreAim(); }
+    if (!pages.length) { saveKey = ''; openedPdfName = ''; pdfUnaimed = ''; restoreAim(); }
     else if (!saveKey) saveKey = mintSaveKey();
     renderPendingSave();
     const container = document.getElementById('pagesContainer');
     document.getElementById('pagesHeader').textContent = 'Scanned Pages: ' + pages.length;
     // A send in flight owns these two. Without that the re-render behind any
     // page edit hands the Save button straight back mid-send.
-    document.getElementById('saveBtn').disabled = inFlight || pages.length === 0 || !docTarget.doc_type;
+    document.getElementById('saveBtn').disabled = !saveReady();
     document.getElementById('clearBtn').disabled = inFlight || pages.length === 0;
     document.getElementById('phoneBtn').disabled = inFlight || pages.length === 0;
 
@@ -2617,16 +2950,39 @@ async function saveBOL() {
     // Without it a page edit that re-enables the button (or a Resend already
     // running) lets a SECOND send start under a freshly minted key: the exact
     // double this card exists to prevent, with the button reporting the first.
-    if (inFlight) { showToast('A save is in flight — wait for the answer', 'error'); return; }
+    if (inFlight || preparing) { busySending(); return; }
     if (!pages.length) return;
-    if (!API) {   // card #176: un-linked is a designed state now — saving must say so, not 404 at github.io
-        showToast('Link your scanner server first — the LINK box at the top.', 'error');
-        const i = document.getElementById('linkInput'); if (i) i.focus();
-        return;
+    // Read ONCE: which side, and where it goes. A tap on the other side's
+    // controls while the PDF is being made cannot move this save.
+    const truck = paper === 'truck';
+    let target;
+    if (truck) {   // card #577: no load and no load-paper server — the glovebox
+        if (!gbLink) { showToast('Link the glovebox first — scan the glovebox QR from the Mac once.', 'error'); return; }
+        if (!gbKind) {
+            document.getElementById('gbKinds').classList.add('need');
+            showToast('Tap what it is first — MAINTENANCE or RECEIPT', 'error');
+            return;
+        }
+        const day = document.getElementById('gbDay').value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+            showToast('Set the date on the paper', 'error');
+            document.getElementById('gbDay').focus();
+            return;
+        }
+        target = { dest: 'glovebox', kind: gbKind, day: day,
+                   words: document.getElementById('gbWords').value };
+    } else {
+        if (!API) {   // card #176: un-linked is a designed state now — saving must say so, not 404 at github.io
+            showToast('Link your scanner server first — the LINK box at the top.', 'error');
+            const i = document.getElementById('linkInput'); if (i) i.focus();
+            return;
+        }
+        if (!docTarget.doc_type) { showToast('Tap what this is first — BOL, POD, RATE CON…', 'error'); return; }
+        if (!loadInfo || !loadInfo.load_number) { showToast('No load info. Refresh.', 'error'); return; }
+        if (!loadInfo.folder_exists) { showToast('Load folder not found.', 'error'); return; }
+        target = { load_number: loadInfo.load_number, folder_path: loadInfo.folder_path || '',
+                   doc_type: docTarget.doc_type, drop: docTarget.drop };
     }
-    if (!docTarget.doc_type) { showToast('Tap what this is first — BOL, POD, RATE CON…', 'error'); return; }
-    if (!loadInfo || !loadInfo.load_number) { showToast('No load info. Refresh.', 'error'); return; }
-    if (!loadInfo.folder_exists) { showToast('Load folder not found.', 'error'); return; }
 
     const saveBtn = document.getElementById('saveBtn');
     const bar = document.getElementById('progressBar');
@@ -2635,12 +2991,11 @@ async function saveBOL() {
     saveBtn.textContent = 'Processing...';
     bar.style.display = 'block';
     fill.style.width = '10%';
+    preparing = true;
 
     try {
         // Card #161: a retry of a send that got no answer goes out as the SAME
         // save — same key, same bytes. Anything changed since = a new save.
-        const target = { load_number: loadInfo.load_number, folder_path: loadInfo.folder_path || '',
-                         doc_type: docTarget.doc_type, drop: docTarget.drop };
         const reuse = !!(assembled && assembled.rev === scanRev && sameTarget(assembled, target));
         if (assembled && !reuse) {
             if (assembled.key === saveKey) saveKey = mintSaveKey();
@@ -2667,7 +3022,7 @@ async function saveBOL() {
             { q: 0.80, px: 2100 },
             { q: 0.75, px: 1800 },
             { q: 0.70, px: 1600 },   // BOL floor — below this fine print suffers
-        ].concat(docTarget.doc_type === 'POD' || docTarget.doc_type === 'FreightPhotos' ? [
+        ].concat(!truck && (target.doc_type === 'POD' || target.doc_type === 'FreightPhotos') ? [
             // PODs are signature/stamp pages and freight photos are photos —
             // neither is fine print, so both tolerate a lower floor (11 photos
             // render to ~2.8MB at A4/150dpi — plenty of room).
@@ -2703,7 +3058,7 @@ async function saveBOL() {
                first and the billing email attaches only the latest. B&W is the
                honest shrink for them (signatures survive it); freight photos
                batch-split safely (photos/ sits outside the billing sweep). */
-            const advice = docTarget.doc_type === 'FreightPhotos'
+            const advice = !truck && target.doc_type === 'FreightPhotos'
                 ? 'save in two smaller batches — each files as its own PDF beside the first'
                 : 'switch to B&W mode and save again — it is far smaller';
             throw new Error('Still ' + (pdfBase64.length / 1048576).toFixed(1) +
@@ -2715,30 +3070,34 @@ async function saveBOL() {
             assembled = Object.assign({ key: saveKey, rev: scanRev, pdf: pdfBase64, pages: pages.length,
                                         rung: usedRung, ts: Date.now() }, target);
         }
+        // THIS save, by name, from here to the answer: the global can be
+        // cleared under it (a Resend of the same key answers first).
+        const rec = assembled;
         // The Resend card is only as good as this write. A wedged or full
         // IndexedDB fails it quietly, and the in-flight state looks completely
         // normal — so say it BEFORE the wait, while he can still choose to hold
         // the app open instead of closing it on a save that would not come back.
-        const kept = await persistPending(assembled);
+        const kept = await persistPending(rec);
         if (!kept) {
             showToast('No local copy of this save — do NOT close the app until it answers', 'error');
         }
-        const data = await sendSave(assembled, saveBtn);
+        const data = await sendSave(rec, saveBtn);
 
         fill.style.width = '95%';
         // Clear THIS save's record by name. A blind clear would wipe whatever
         // record happened to be current — including one another save just wrote.
-        await clearPending(assembled.key);
+        await clearPending(rec.key);
         fill.style.width = '100%';
-        savedToast(data, usedRung);
-        assembled = null;
+        savedToast(data, usedRung, target.dest);
+        if (assembled === rec) assembled = null;
         pages = [];
         renderPages();
+        if (truck) gbFiled(data);
     } catch (e) {
         showToast('Save failed: ' + (e.message || 'Unknown'), 'error');
     } finally {
-        saveBtn.disabled = pages.length === 0;
-        saveBtn.textContent = saveBtnLabel();
+        preparing = false;
+        syncSaveBtn();
         setTimeout(() => { bar.style.display = 'none'; fill.style.width = '0%'; }, 1500);
     }
 }
@@ -2767,6 +3126,21 @@ function installApp() {
 // SW registration handled by the BIK PWA standard block in <head> (auto-update + #reset).
 
 fetchLoadInfo();
+// TRUCK PAPER (card #577): the date box opens on the phone's own day; a fresh
+// #gb= link (or a refused one) opens on the truck side so he sees it took.
+GB_READY.then(() => {
+    document.getElementById('gbDay').value = gbLocalDay();
+    gbDayAuto = true;
+    if (gbLinkedNow || gbLinkError || gbLinkDeclined) {
+        setPaper('truck');
+        if (gbLinkedNow) showToast('Glovebox linked — TRUCK PAPER files to Vehicle / Maintenance', 'success');
+        else if (gbLinkDeclined) showToast('Glovebox link not changed' + (gbLink ? ' — the one this phone had stands' : ''), 'error');
+        else if (gbLink) showToast('That glovebox link was refused — the one this phone had stands', 'error');
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && paper === 'truck') renderGbCard(false);
+    });
+}).catch(e => console.warn('glovebox link read failed', e));
 // Card #161: every save the server never answered is offered back after a
 // reload, same key and bytes. Each one is its own record, so the boot asks the
 // store what is in there rather than looking under one known name. Raced like
