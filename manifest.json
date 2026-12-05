@@ -1,7 +1,7 @@
 {
-    "name": "BOL Scanner — BMH Solutions",
-    "short_name": "BOL Scanner",
-    "description": "Scan and save signed Bills of Lading",
+    "name": "BIK Zip Docs — BMH Solutions",
+    "short_name": "BIK Zip Docs",
+    "description": "Scan, stamp and file a load's paper: BOL, POD, freight photos, rate cons",
     "start_url": ".",
     "display": "standalone",
     "orientation": "portrait",
